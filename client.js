@@ -358,25 +358,50 @@ window.__ModuleLoader__.load({
         } catch (_) {}
 
         // MutationObserver: re-apply styles when the sidebar DOM is rebuilt
-        // (sidebar collapse/expand, late plugin mount). Bind to the nav once it
-        // exists, otherwise watch body until it appears.
+        // (sidebar collapse/expand, late plugin mount). On a cold start the nav
+        // does not exist yet, so watch document.body first and bind the nav the
+        // instant it appears — otherwise the saved order only lands on the next
+        // timer tick and the sidebar flashes the default order for 1-3 seconds.
+        // This only changes WHEN the order is applied; the saved order itself is
+        // never filtered against a partially-discovered entry list.
         let mo = null
+        let bodyMo = null
         function bindObserver() {
           const nav = document.querySelector('nav[class*="panelList"]')
           if (nav && !mo) {
+            if (bodyMo) { bodyMo.disconnect(); bodyMo = null }
             mo = new MutationObserver(function () {
               if (applyFn) applyFn(hidden, order, entries)
             })
             mo.observe(nav, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'] })
+            // nav just appeared: apply the saved order immediately, do not wait
+            // for the first mutation or the next timer tick.
+            if (applyFn) applyFn(hidden, order, entries)
+            return true
           }
+          // nav not rendered yet: watch body so we can bind it as soon as it is
+          // inserted, instead of polling every 2s.
+          if (!nav && !bodyMo && document.body) {
+            bodyMo = new MutationObserver(function () {
+              if (document.querySelector('nav[class*="panelList"]')) bindObserver()
+            })
+            bodyMo.observe(document.body, { childList: true, subtree: true })
+          }
+          return false
         }
         bindObserver()
+        // Slow timers stay as a safety net only; with the body observer above the
+        // order normally lands immediately when the nav appears.
         const observerTimer = setInterval(bindObserver, 2000)
         // Re-discover entries periodically so the virtual "More" entry appears
         // even on a cold start where the nav was not rendered at apply() time.
-        const reapplyTimer = setInterval(function () { refresh() }, 3000)
+        const reapplyTimer = setInterval(function () {
+          if (refresh) refresh()
+          if (applyFn) applyFn(hidden, order, entries)
+        }, 3000)
         ctx.effect(() => function () {
           if (mo) mo.disconnect()
+          if (bodyMo) bodyMo.disconnect()
           clearInterval(observerTimer)
           clearInterval(reapplyTimer)
         }, 'sidebar-entry-toggle: observers')
