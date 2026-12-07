@@ -11,7 +11,10 @@ window.__ModuleLoader__.load({
     // v1 keys kept only to migrate old label-based choices to the new id keys.
     const HIDDEN_KEY_V1 = 'dsh.sidebar-entry-toggle.hidden.v1'
     const ORDER_KEY_V1 = 'dsh.sidebar-entry-toggle.order.v1'
+    // Sorting mode: 'manual' (drag order) or 'auto' (by display-name length).
+    const MODE_KEY = 'dsh.sidebar-entry-toggle.mode.v1'
     const STYLE_ID = 'dsh-sidebar-entry-toggle-style'
+    const PANEL_VERSION = '1.3.0'
 
     const DICT = {
       zh: {
@@ -20,6 +23,10 @@ window.__ModuleLoader__.load({
         desc: '自动列出侧栏中的所有入口，包括新安装的插件。开关控制显示/隐藏；拖动数字调整顺序（数字越小越靠上）。刷新后仍然生效。',
         reset: '全部显示',
         resetOrder: '恢复默认顺序',
+        modeLabel: '排序模式',
+        modeManual: '手动排序',
+        modeAuto: '自动排序（名称字数少的在上）',
+        autoHint: '自动模式：按入口名称字数从少到多排列，并列时保持原有顺序；滑块仅供查看，切回手动可继续拖动。',
         note: '调整只影响显示，不会卸载相关插件。新装插件会自动出现在下方。',
         empty: '暂未发现侧栏入口。',
       },
@@ -29,6 +36,10 @@ window.__ModuleLoader__.load({
         desc: 'Lists every sidebar entry automatically, including newly installed plugins. Toggle visibility; drag the number to reorder (smaller = higher). Persists across reloads.',
         reset: 'Show all',
         resetOrder: 'Reset order',
+        modeLabel: 'Sort mode',
+        modeManual: 'Manual',
+        modeAuto: 'Auto (shorter names first)',
+        autoHint: 'Auto mode: entries are ordered by display-name length (shorter first), ties keep their previous order. Sliders are read-only; switch back to manual to drag.',
         note: 'Only display is affected; plugins are not uninstalled. Newly installed plugins appear here automatically.',
         empty: 'No sidebar entries detected yet.',
       },
@@ -45,6 +56,12 @@ window.__ModuleLoader__.load({
     }
     function writeJSON(key, value) {
       try { localStorage.setItem(key, JSON.stringify(value)) } catch (_) {}
+    }
+    function readMode() {
+      try { return localStorage.getItem(MODE_KEY) === 'auto' ? 'auto' : 'manual' } catch (_) { return 'manual' }
+    }
+    function writeMode(v) {
+      try { localStorage.setItem(MODE_KEY, v) } catch (_) {}
     }
 
     // One-time migration from v1 (label-based) to v2 (id-based). The v1 keys
@@ -95,7 +112,25 @@ window.__ModuleLoader__.load({
     let entries = []   // [{ id, order, label }]
     let hidden = {}
     let order = []
+    let mode = 'manual' // 'manual' | 'auto'
     let applyFn = null // set by apply(); applies hidden/order to the DOM
+
+    // Effective order for the current mode. In auto mode we sort the visible
+    // entries by display-name length (stable), WITHOUT touching the saved manual
+    // order, so switching back restores the user's drag order exactly.
+    function effectiveOrder() {
+      if (mode !== 'auto') return order
+      const list = entries || []
+      const ranked = list.slice().map(function (e, i) {
+        return { id: e.id, i: i, name: resolveLabel(e.label, e.id) }
+      })
+      ranked.sort(function (a, b) {
+        const la = Array.from(a.name || '').length
+        const lb = Array.from(b.name || '').length
+        return la === lb ? a.i - b.i : la - lb
+      })
+      return ranked.map(function (r) { return r.id })
+    }
 
     function readEntriesFromSlots(ctx) {
       let raw = []
@@ -148,7 +183,9 @@ window.__ModuleLoader__.load({
     // entry (after the host's own filtering). We read each row button's
     // aria-label to map it back to an id via the entry's resolved label when
     // possible; as a fallback we align by index.
-    function applyStyle(hidden, order, entries) {
+    function applyStyle(hidden, orderArg, entries) {
+      // In auto mode, position rows by name length without mutating saved order.
+      const order = (mode === 'auto') ? effectiveOrder() : orderArg
       let el = document.getElementById(STYLE_ID)
       if (!el) {
         el = document.createElement('style')
@@ -241,15 +278,15 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function EntryToggleSection({ t, getEntries, getHidden, getOrder, onToggle, onReset, onReorder, onResetOrder, refreshTick }) {
+    function EntryToggleSection({ t, getEntries, getHidden, getOrder, getMode, onToggle, onReset, onReorder, onResetOrder, onModeChange, refreshTick }) {
       const [, setTick] = useState(0)
       // While dragging a slider, track its value locally so the blue fill
       // follows the pointer in real time. Commit the reorder only on release.
       const [dragging, setDraggingState] = useState(null)
       const draggingRef = useRef(null)
       const setDragging = function (v) { draggingRef.current = v; setDraggingState(v) }
-      const latest = useRef({ onToggle, onReset, onReorder, onResetOrder, getEntries, getHidden, getOrder })
-      latest.current = { onToggle, onReset, onReorder, onResetOrder, getEntries, getHidden, getOrder }
+      const latest = useRef({ onToggle, onReset, onReorder, onResetOrder, onModeChange, getEntries, getHidden, getOrder, getMode })
+      latest.current = { onToggle, onReset, onReorder, onResetOrder, onModeChange, getEntries, getHidden, getOrder, getMode }
 
       // Poll lightly so newly discovered entries show up in the panel too.
       useEffect(function () {
@@ -267,27 +304,63 @@ window.__ModuleLoader__.load({
       }, [])
       const reset = useCallback(function () { latest.current.onReset(); setTick(x => x + 1) }, [])
       const resetOrder = useCallback(function () { latest.current.onResetOrder(); setTick(x => x + 1) }, [])
+      const changeMode = useCallback(function (v) { latest.current.onModeChange(v); setTick(x => x + 1) }, [])
 
       // Read the LIVE state on every render (getters, not snapshots), so slider
       // drags and toggles reflect immediately instead of being pulled back by a
       // stale prop snapshot.
       const hiddenNow = (latest.current.getHidden && latest.current.getHidden()) || {}
       const orderNow = (latest.current.getOrder && latest.current.getOrder()) || []
+      const modeNow = (latest.current.getMode && latest.current.getMode()) || 'manual'
       const discovered = (latest.current.getEntries && latest.current.getEntries()) || []
       // Keep the list in a FIXED discovery order (slot order). The slider's
       // number shows each entry's saved position; dragging changes that number
       // without making the names jump around (matches the original v1 feel).
       const list = discovered.slice()
+      // The slider's shown position must match what the DOM actually uses. In
+      // auto mode that is name-length order, not the saved manual order.
+      const displayOrder = modeNow === 'auto'
+        ? list.slice().map(function (e, i) { return { id: e.id, i: i, name: resolveLabel(e.label, e.id) } })
+            .sort(function (a, b) {
+              const la = Array.from(a.name || '').length
+              const lb = Array.from(b.name || '').length
+              return la === lb ? a.i - b.i : la - lb
+            }).map(function (r) { return r.id })
+        : orderNow
       return h('div', { style: { padding: '8px 4px', color: 'var(--dsw-alias-label-primary)' } },
-        h('h3', { style: { margin: '0 0 4px', fontSize: 16 } }, t('title') + ' · v2'),
+        h('h3', { style: { margin: '0 0 4px', fontSize: 16 } }, t('title') + ' · ' + PANEL_VERSION),
         h('p', { style: { margin: '0 0 16px', opacity: 0.75, fontSize: 13, lineHeight: 1.5 } }, t('desc')),
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' } },
+          h('span', { style: { fontSize: 13, opacity: 0.85 } }, t('modeLabel')),
+          h('button', {
+            type: 'button', onClick: function () { changeMode('manual') },
+            style: {
+              padding: '4px 12px', borderRadius: 6, cursor: 'pointer', fontSize: 13,
+              border: '1px solid var(--dsh-alias-border-l2, #ddd)',
+              background: modeNow === 'manual' ? 'var(--dsw-alias-brand-primary, #c9a227)' : 'transparent',
+              color: modeNow === 'manual' ? '#fff' : 'inherit',
+            },
+          }, t('modeManual')),
+          h('button', {
+            type: 'button', onClick: function () { changeMode('auto') },
+            style: {
+              padding: '4px 12px', borderRadius: 6, cursor: 'pointer', fontSize: 13,
+              border: '1px solid var(--dsh-alias-border-l2, #ddd)',
+              background: modeNow === 'auto' ? 'var(--dsw-alias-brand-primary, #c9a227)' : 'transparent',
+              color: modeNow === 'auto' ? '#fff' : 'inherit',
+            },
+          }, t('modeAuto')),
+        ),
+        modeNow === 'auto'
+          ? h('p', { style: { margin: '0 0 12px', opacity: 0.7, fontSize: 12, lineHeight: 1.5 } }, t('autoHint'))
+          : null,
         list.length === 0
           ? h('div', { style: { opacity: 0.7, fontSize: 13 } }, t('empty'))
           : h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
             list.map(function (e, index) {
               const name = resolveLabel(e.label, e.id)
               const on = !hiddenNow[e.id]
-              const pos = (orderNow.indexOf(e.id) < 0 ? index : orderNow.indexOf(e.id)) + 1
+              const pos = (displayOrder.indexOf(e.id) < 0 ? index : displayOrder.indexOf(e.id)) + 1
               return h('div', {
                 key: e.id,
                 style: {
@@ -300,17 +373,20 @@ window.__ModuleLoader__.load({
                 h('input', {
                   type: 'range', min: 1, max: Math.max(list.length, 1), step: 1,
                   value: (dragging && dragging.id === e.id) ? dragging.value : pos,
-                  onChange: function (ev) { setDragging({ id: e.id, value: Number(ev.target.value) }) },
+                  disabled: modeNow === 'auto',
+                  onChange: function (ev) { if (modeNow !== 'auto') setDragging({ id: e.id, value: Number(ev.target.value) }) },
                   onPointerUp: function (ev) {
+                    if (modeNow === 'auto') return
                     const d = draggingRef.current
                     if (d && d.id === e.id) { reorder(e.id, d.value - 1); setDragging(null) }
                   },
                   onKeyUp: function (ev) {
+                    if (modeNow === 'auto') return
                     const d = draggingRef.current
                     if (d && d.id === e.id) { reorder(e.id, d.value - 1); setDragging(null) }
                   },
                   onBlur: function () { const d = draggingRef.current; if (d && d.id === e.id) setDragging(null) },
-                  style: { flex: 1, minWidth: 60, cursor: 'pointer' },
+                  style: { flex: 1, minWidth: 60, cursor: modeNow === 'auto' ? 'not-allowed' : 'pointer', opacity: modeNow === 'auto' ? 0.5 : 1 },
                   'aria-label': '排序 ' + name,
                 }),
                 h('span', { style: { width: 16, textAlign: 'center', flexShrink: 0, opacity: 0.8 } },
@@ -321,7 +397,7 @@ window.__ModuleLoader__.load({
           ),
         h('div', { style: { display: 'flex', alignItems: 'center', gap: 12, marginTop: 16, flexWrap: 'wrap' } },
           h('button', { type: 'button', onClick: reset, style: { padding: '6px 12px', borderRadius: 6, cursor: 'pointer', fontSize: 13, border: '1px solid var(--dsw-alias-border-l2, #ddd)', background: 'transparent', color: 'inherit' } }, t('reset')),
-          h('button', { type: 'button', onClick: resetOrder, style: { padding: '6px 12px', borderRadius: 6, cursor: 'pointer', fontSize: 13, border: '1px solid var(--dsw-alias-border-l2, #ddd)', background: 'transparent', color: 'inherit' } }, t('resetOrder')),
+          h('button', { type: 'button', onClick: resetOrder, disabled: modeNow === 'auto', style: { padding: '6px 12px', borderRadius: 6, cursor: modeNow === 'auto' ? 'not-allowed' : 'pointer', opacity: modeNow === 'auto' ? 0.5 : 1, fontSize: 13, border: '1px solid var(--dsh-alias-border-l2, #ddd)', background: 'transparent', color: 'inherit' } }, t('resetOrder')),
           h('span', { style: { opacity: 0.6, fontSize: 12 } }, t('note'))
         )
       )
@@ -334,6 +410,7 @@ window.__ModuleLoader__.load({
         migrateOnce()
         hidden = readJSON(HIDDEN_KEY, {})
         order = readJSON(ORDER_KEY, [])
+        mode = readMode()
         applyFn = applyStyle
 
         const refresh = function () {
@@ -439,10 +516,17 @@ window.__ModuleLoader__.load({
                 getEntries: function () { return entries },
                 getHidden: function () { return hidden },
                 getOrder: function () { return order },
+                getMode: function () { return mode },
                 onToggle: onToggle,
                 onReset: onReset,
                 onReorder: onReorder,
                 onResetOrder: onResetOrder,
+                onModeChange: function (v) {
+                  mode = v
+                  writeMode(v)
+                  applyStyle(hidden, order, entries)
+                  if (settingsSection) settingsSection.refresh()
+                },
               }
             },
           }, function (props) {
@@ -457,10 +541,12 @@ window.__ModuleLoader__.load({
               getEntries: props.getEntries,
               getHidden: props.getHidden,
               getOrder: props.getOrder,
+              getMode: props.getMode,
               onToggle: props.onToggle,
               onReset: props.onReset,
               onReorder: props.onReorder,
               onResetOrder: props.onResetOrder,
+              onModeChange: props.onModeChange,
               refreshTick: state,
             })
           })
