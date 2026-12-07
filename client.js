@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
     // Sorting mode: 'manual' (drag order) or 'auto' (by display-name length).
     const MODE_KEY = 'dsh.sidebar-entry-toggle.mode.v1'
     const STYLE_ID = 'dsh-sidebar-entry-toggle-style'
-    const PANEL_VERSION = '1.3.0'
+    const PANEL_VERSION = '1.4.0'
 
     const DICT = {
       zh: {
@@ -29,6 +29,8 @@ window.__ModuleLoader__.load({
         autoHint: '自动模式：按入口名称字数从少到多排列，并列时保持原有顺序；滑块仅供查看，切回手动可继续拖动。',
         note: '调整只影响显示，不会卸载相关插件。新装插件会自动出现在下方。',
         empty: '暂未发现侧栏入口。',
+        posLabel: '位置',
+        hiddenLabel: '已隐藏',
       },
       en: {
         nav: 'Sidebar entries',
@@ -42,6 +44,8 @@ window.__ModuleLoader__.load({
         autoHint: 'Auto mode: entries are ordered by display-name length (shorter first), ties keep their previous order. Sliders are read-only; switch back to manual to drag.',
         note: 'Only display is affected; plugins are not uninstalled. Newly installed plugins appear here automatically.',
         empty: 'No sidebar entries detected yet.',
+        posLabel: 'Position',
+        hiddenLabel: 'Hidden',
       },
     }
 
@@ -256,23 +260,63 @@ window.__ModuleLoader__.load({
       } catch (_) {}
     }
 
+    // ---- Presentational helpers (UI only; no state/ordering logic) ----------
+    const BRAND = 'var(--dsw-alias-brand-primary, #6c5ce7)'
+    const BORDER = 'var(--dsw-alias-border-l2, rgba(128,128,128,.28))'
+    const LABEL = 'var(--dsw-alias-label-primary, inherit)'
+
+    // Small inline SVG icon set so the panel needs no external assets.
+    function Icon({ name, size = 16, color = 'currentColor' }) {
+      const paths = {
+        grip: h('path', { d: 'M9 5h.01M9 9h.01M9 13h.01M9 17h.01M15 5h.01M15 9h.01M15 13h.01M15 17h.01', strokeLinecap: 'round', strokeWidth: 2.4 }),
+        sort: h('path', { d: 'M4 7h10M4 12h7M4 17h4M17 9v8m0 0-3-3m3 3 3-3', strokeLinecap: 'round', strokeLinejoin: 'round' }),
+        eye: h('path', { d: 'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z', strokeLinejoin: 'round' }),
+        reset: h('path', { d: 'M4 4v6h6M4.5 10a8 8 0 1 1 1.8 6', strokeLinecap: 'round', strokeLinejoin: 'round' }),
+        list: h('path', { d: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', strokeLinecap: 'round' }),
+      }
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
+        stroke: color, strokeWidth: 1.8, 'aria-hidden': 'true',
+        style: { flexShrink: 0, display: 'block' },
+      }, paths[name] || null)
+    }
+
+    function cardStyle(extra) {
+      return Object.assign({
+        borderRadius: 12, border: '1px solid ' + BORDER,
+        background: 'var(--dsw-alias-bg-l2, rgba(128,128,128,.05))',
+      }, extra || {})
+    }
+
+    function pillBtn(active) {
+      return {
+        display: 'inline-flex', alignItems: 'center', gap: 6,
+        padding: '8px 14px', borderRadius: 9, cursor: 'pointer', fontSize: 13, fontWeight: 500,
+        border: '1px solid ' + (active ? BRAND : BORDER),
+        background: active ? BRAND : 'transparent',
+        color: active ? '#fff' : LABEL,
+        boxShadow: active ? '0 2px 8px rgba(108,92,231,.28)' : 'none',
+        transition: 'all .15s',
+      }
+    }
+
     function Toggle({ on, onClick, label }) {
       return h('span', {
         role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': label,
         onClick: onClick,
         style: {
-          display: 'inline-flex', alignItems: 'center', width: 36, height: 20,
-          borderRadius: 10, padding: 2, boxSizing: 'border-box', flexShrink: 0,
+          display: 'inline-flex', alignItems: 'center', width: 40, height: 22,
+          borderRadius: 11, padding: 2, boxSizing: 'border-box', flexShrink: 0,
           cursor: 'pointer',
-          background: on ? 'var(--dsw-alias-brand-primary, #c9a227)' : 'var(--dsw-alias-border-l3, #888)',
-          transition: 'background .15s',
+          background: on ? BRAND : 'var(--dsw-alias-border-l3, rgba(128,128,128,.45))',
+          transition: 'background .18s',
         },
       },
         h('span', {
           style: {
-            width: 16, height: 16, borderRadius: '50%', background: '#fff',
-            transform: on ? 'translateX(16px)' : 'translateX(0)',
-            transition: 'transform .15s', boxShadow: '0 1px 2px rgba(0,0,0,.25)',
+            width: 18, height: 18, borderRadius: '50%', background: '#fff',
+            transform: on ? 'translateX(18px)' : 'translateX(0)',
+            transition: 'transform .18s', boxShadow: '0 1px 3px rgba(0,0,0,.3)',
           },
         })
       )
@@ -327,49 +371,72 @@ window.__ModuleLoader__.load({
               return la === lb ? a.i - b.i : la - lb
             }).map(function (r) { return r.id })
         : orderNow
-      return h('div', { style: { padding: '8px 4px', color: 'var(--dsw-alias-label-primary)' } },
-        h('h3', { style: { margin: '0 0 4px', fontSize: 16 } }, t('title') + ' · ' + PANEL_VERSION),
-        h('p', { style: { margin: '0 0 16px', opacity: 0.75, fontSize: 13, lineHeight: 1.5 } }, t('desc')),
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' } },
-          h('span', { style: { fontSize: 13, opacity: 0.85 } }, t('modeLabel')),
-          h('button', {
-            type: 'button', onClick: function () { changeMode('manual') },
-            style: {
-              padding: '4px 12px', borderRadius: 6, cursor: 'pointer', fontSize: 13,
-              border: '1px solid var(--dsh-alias-border-l2, #ddd)',
-              background: modeNow === 'manual' ? 'var(--dsw-alias-brand-primary, #c9a227)' : 'transparent',
-              color: modeNow === 'manual' ? '#fff' : 'inherit',
-            },
-          }, t('modeManual')),
-          h('button', {
-            type: 'button', onClick: function () { changeMode('auto') },
-            style: {
-              padding: '4px 12px', borderRadius: 6, cursor: 'pointer', fontSize: 13,
-              border: '1px solid var(--dsh-alias-border-l2, #ddd)',
-              background: modeNow === 'auto' ? 'var(--dsw-alias-brand-primary, #c9a227)' : 'transparent',
-              color: modeNow === 'auto' ? '#fff' : 'inherit',
-            },
-          }, t('modeAuto')),
+      return h('div', { style: { padding: '8px 4px', color: LABEL } },
+        // Header card
+        h('div', { style: cardStyle({ padding: '14px 16px', marginBottom: 14 }) },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 } },
+            h('span', {
+              style: {
+                width: 34, height: 34, borderRadius: 10, display: 'inline-flex',
+                alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                background: 'linear-gradient(135deg, ' + BRAND + ', rgba(108,92,231,.55))', color: '#fff',
+              },
+            }, h(Icon, { name: 'list', size: 19 })),
+            h('div', { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
+              h('h3', { style: { margin: 0, fontSize: 16, fontWeight: 650 } }, t('title')),
+              h('span', { style: { fontSize: 11, opacity: 0.6, letterSpacing: '.4px' } }, 'v' + PANEL_VERSION),
+            ),
+          ),
+          h('p', { style: { margin: 0, opacity: 0.75, fontSize: 12.5, lineHeight: 1.6 } }, t('desc')),
         ),
-        modeNow === 'auto'
-          ? h('p', { style: { margin: '0 0 12px', opacity: 0.7, fontSize: 12, lineHeight: 1.5 } }, t('autoHint'))
-          : null,
+        // Mode selector card
+        h('div', { style: cardStyle({ padding: '12px 14px', marginBottom: 14 }) },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 } },
+            h(Icon, { name: 'sort', size: 15, color: BRAND }),
+            h('span', { style: { fontSize: 13, fontWeight: 600 } }, t('modeLabel')),
+          ),
+          h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+            h('button', { type: 'button', onClick: function () { changeMode('manual') }, style: pillBtn(modeNow === 'manual') },
+              h(Icon, { name: 'grip', size: 15 }), t('modeManual')),
+            h('button', { type: 'button', onClick: function () { changeMode('auto') }, style: pillBtn(modeNow === 'auto') },
+              h(Icon, { name: 'sort', size: 15 }), t('modeAuto')),
+          ),
+          modeNow === 'auto'
+            ? h('p', { style: { margin: '10px 0 0', opacity: 0.7, fontSize: 12, lineHeight: 1.55 } }, t('autoHint'))
+            : null,
+        ),
         list.length === 0
-          ? h('div', { style: { opacity: 0.7, fontSize: 13 } }, t('empty'))
-          : h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+          ? h('div', { style: Object.assign(cardStyle({ padding: 18, textAlign: 'center' }), { opacity: 0.7, fontSize: 13 }) }, t('empty'))
+          : h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
             list.map(function (e, index) {
               const name = resolveLabel(e.label, e.id)
               const on = !hiddenNow[e.id]
               const pos = (displayOrder.indexOf(e.id) < 0 ? index : displayOrder.indexOf(e.id)) + 1
               return h('div', {
                 key: e.id,
-                style: {
-                  display: 'flex', alignItems: 'center', gap: 8,
-                  padding: '8px 12px', border: '1px solid var(--dsh-alias-border-l2, #ddd)',
-                  borderRadius: 8, background: 'transparent', fontSize: 14,
-                },
+                style: cardStyle({
+                  display: 'flex', alignItems: 'center', gap: 12,
+                  padding: '11px 14px', fontSize: 14,
+                  opacity: on ? 1 : 0.55,
+                  transition: 'opacity .15s, border-color .15s',
+                }),
               },
-                h('span', { style: { width: 130, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: name }, name),
+                // Position badge
+                h('span', {
+                  style: {
+                    width: 28, height: 28, borderRadius: 8, flexShrink: 0,
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 13, fontWeight: 600,
+                    background: on ? 'rgba(108,92,231,.14)' : 'rgba(128,128,128,.14)',
+                    color: on ? BRAND : LABEL,
+                  },
+                  title: t('posLabel'),
+                }, String((dragging && dragging.id === e.id) ? dragging.value : pos)),
+                // Name
+                h('span', {
+                  style: { width: 120, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 },
+                  title: on ? name : name + ' · ' + t('hiddenLabel'),
+                }, name),
                 h('input', {
                   type: 'range', min: 1, max: Math.max(list.length, 1), step: 1,
                   value: (dragging && dragging.id === e.id) ? dragging.value : pos,
@@ -386,19 +453,21 @@ window.__ModuleLoader__.load({
                     if (d && d.id === e.id) { reorder(e.id, d.value - 1); setDragging(null) }
                   },
                   onBlur: function () { const d = draggingRef.current; if (d && d.id === e.id) setDragging(null) },
-                  style: { flex: 1, minWidth: 60, cursor: modeNow === 'auto' ? 'not-allowed' : 'pointer', opacity: modeNow === 'auto' ? 0.5 : 1 },
+                  style: { flex: 1, minWidth: 60, cursor: modeNow === 'auto' ? 'not-allowed' : 'pointer', opacity: modeNow === 'auto' ? 0.45 : 1, accentColor: BRAND },
                   'aria-label': '排序 ' + name,
                 }),
-                h('span', { style: { width: 16, textAlign: 'center', flexShrink: 0, opacity: 0.8 } },
-                  String((dragging && dragging.id === e.id) ? dragging.value : pos)),
                 h(Toggle, { on: on, label: name, onClick: function () { toggle(e.id) } })
               )
             })
           ),
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 12, marginTop: 16, flexWrap: 'wrap' } },
-          h('button', { type: 'button', onClick: reset, style: { padding: '6px 12px', borderRadius: 6, cursor: 'pointer', fontSize: 13, border: '1px solid var(--dsw-alias-border-l2, #ddd)', background: 'transparent', color: 'inherit' } }, t('reset')),
-          h('button', { type: 'button', onClick: resetOrder, disabled: modeNow === 'auto', style: { padding: '6px 12px', borderRadius: 6, cursor: modeNow === 'auto' ? 'not-allowed' : 'pointer', opacity: modeNow === 'auto' ? 0.5 : 1, fontSize: 13, border: '1px solid var(--dsh-alias-border-l2, #ddd)', background: 'transparent', color: 'inherit' } }, t('resetOrder')),
-          h('span', { style: { opacity: 0.6, fontSize: 12 } }, t('note'))
+        h('div', { style: cardStyle({ padding: '12px 14px', marginTop: 14 }) },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+            h('button', { type: 'button', onClick: reset, style: pillBtn(false) },
+              h(Icon, { name: 'eye', size: 15 }), t('reset')),
+            h('button', { type: 'button', onClick: resetOrder, disabled: modeNow === 'auto', style: Object.assign(pillBtn(false), { opacity: modeNow === 'auto' ? 0.45 : 1, cursor: modeNow === 'auto' ? 'not-allowed' : 'pointer' }) },
+              h(Icon, { name: 'reset', size: 15 }), t('resetOrder')),
+          ),
+          h('p', { style: { margin: '10px 0 0', opacity: 0.6, fontSize: 12, lineHeight: 1.55 } }, t('note'))
         )
       )
     }

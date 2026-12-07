@@ -18,12 +18,14 @@ A DeepSeek Harness plugin that adds a Settings section to show/hide and reorder 
 
 ## Update notes / 更新说明
 
+- **v1.4.0**: redesigned the settings panel with a card-based layout — status chips, inline SVG icons, highlighted switches and a clearer two-column view. Visual only; no change to sorting, visibility, persistence or user data.
 - **v1.3.0**: added a sort-mode switch — manual (drag) and auto (by name length, shorter first). Auto mode does not overwrite the saved manual order; switching back restores it. The mode persists across reloads.
 - **v1.2.3**: fixed a cold-start flash where the sidebar briefly showed the default order. When the nav is not yet rendered, the plugin now observes `document.body` and applies the saved order immediately once the nav appears, instead of waiting 2–3 seconds on a timer.
 - **v1.1.1**: added the official "More" launcher to the managed entry list as a virtual entry, so it can be shown/hidden and reordered like other sidebar entries. It is detected from the DOM at runtime (the "More" menu is not a `sidebar.panellist` slot entry). Note: hiding "More" also hides access to unpinned entries, browse plugins and create plugin.
 
 - **v1.1.0**: replaced the hard-coded label allowlist with automatic slot-based discovery. Existing label-based preferences are migrated to id-based keys. New plugins are picked up at runtime via `slots.subscribe` and a DOM MutationObserver, with no code change required. The reorder slider now keeps entry names fixed while the slider follows the pointer in real time.
 
+- **v1.4.0**：设置面板改为卡片化布局——状态徽标、内联 SVG 图标、高亮开关与更清晰的两列视图。仅外观变化；排序、显示/隐藏、持久化与用户数据均无改动。
 - **v1.3.0**：新增排序模式切换——手动（拖动）与自动（按名称字数，少者在前）。自动模式不覆盖已保存的手动顺序，切回手动即恢复；模式选择重启后保持。
 - **v1.2.3**：修复冷启动时侧栏短暂显示默认顺序的问题：nav 尚未渲染时先观察 `document.body`，nav 一出现立即应用保存顺序，不再等 2~3 秒定时器。
 - **v1.1.1**：把官方"更多"启动器作为虚拟入口纳入管理，可像其他侧栏入口一样隐藏/排序；它是运行时从 DOM 检测的（"更多"不是 `sidebar.panellist` slot 入口）。注意：隐藏"更多"会一并失去未固定入口、浏览插件、创建插件的入口。
