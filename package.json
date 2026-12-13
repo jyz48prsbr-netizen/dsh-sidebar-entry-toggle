@@ -1,8 +1,14 @@
 {
   "name": "dsh-sidebar-entry-toggle",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "在设置中增加一个分区，自动列出侧栏所有入口（含新安装的插件），用独立开关控制显示与隐藏；支持手动拖动排序与自动按名称字数排序两种模式。升级后无需手动维护白名单。",
-  "keywords": ["deepseek-harness", "dsh", "dsh-plugin", "sidebar", "plugin"],
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "sidebar",
+    "plugin"
+  ],
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -34,6 +40,9 @@
         "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-sidebar"
       ]
+    },
+    "compatibility": {
+      "dsh": ">=0.2.0-rc.1 <0.4.0-0"
     }
   },
   "author": "口口口口亦大",
@@ -47,5 +56,8 @@
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
+  },
+  "engines": {
+    "dsh": ">=0.2.0-rc.1 <0.4.0-0"
   }
 }
