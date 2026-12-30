@@ -14,19 +14,26 @@ window.__ModuleLoader__.load({
     // Sorting mode: 'manual' (drag order) or 'auto' (by display-name length).
     const MODE_KEY = 'dsh.sidebar-entry-toggle.mode.v1'
     const STYLE_ID = 'dsh-sidebar-entry-toggle-style'
-    const PANEL_VERSION = '1.4.0'
+    const AUTO_OVERRIDE_KEY = 'dsh.sidebar-entry-toggle.autoOverride.v1'
+    const LONG_PRESS_MS = 500
+    const PANEL_VERSION = '1.5.0'
 
     const DICT = {
       zh: {
         nav: '侧栏入口管理',
         title: '侧栏入口管理',
-        desc: '自动列出侧栏中的所有入口，包括新安装的插件。开关控制显示/隐藏；拖动数字调整顺序（数字越小越靠上）。刷新后仍然生效。',
+        desc: '自动列出侧栏中的所有入口，包括新安装的插件。开关控制显示/隐藏；拖动数字调整顺序（数字越小越靠上）。自动模式下长按滑块可解锁自由排序并保存。刷新后仍然生效。',
         reset: '全部显示',
         resetOrder: '恢复默认顺序',
         modeLabel: '排序模式',
         modeManual: '手动排序',
         modeAuto: '自动排序（名称字数少的在上）',
-        autoHint: '自动模式：按入口名称字数从少到多排列，并列时保持原有顺序；滑块仅供查看，切回手动可继续拖动。',
+        autoHint: '自动模式：按入口名称字数从少到多排列，并列时保持原有顺序；长按任意滑块 0.5 秒可解锁自由拖动。',
+        autoUnlocked: '已解锁自由拖动：拖动滑块调整顺序，点击「保存排序」生效；未保存前不会改动侧栏。',
+        saveOrder: '保存排序',
+        resetAuto: '恢复自动',
+        saved: '已保存自定义排序',
+        autoRestored: '已恢复自动排序',
         note: '调整只影响显示，不会卸载相关插件。新装插件会自动出现在下方。',
         empty: '暂未发现侧栏入口。',
         posLabel: '位置',
@@ -35,13 +42,18 @@ window.__ModuleLoader__.load({
       en: {
         nav: 'Sidebar entries',
         title: 'Sidebar entries',
-        desc: 'Lists every sidebar entry automatically, including newly installed plugins. Toggle visibility; drag the number to reorder (smaller = higher). Persists across reloads.',
+        desc: 'Lists every sidebar entry automatically, including newly installed plugins. Toggle visibility; drag the number to reorder (smaller = higher). In auto mode, long-press a slider to unlock free reordering and save. Persists across reloads.',
         reset: 'Show all',
         resetOrder: 'Reset order',
         modeLabel: 'Sort mode',
         modeManual: 'Manual',
         modeAuto: 'Auto (shorter names first)',
-        autoHint: 'Auto mode: entries are ordered by display-name length (shorter first), ties keep their previous order. Sliders are read-only; switch back to manual to drag.',
+        autoHint: 'Auto mode: entries are ordered by display-name length (shorter first), ties keep their previous order. Long-press any slider for 0.5s to unlock dragging.',
+        autoUnlocked: 'Free dragging unlocked: drag sliders to preview, then click Save order to apply.',
+        saveOrder: 'Save order',
+        resetAuto: 'Restore auto',
+        saved: 'Custom order saved',
+        autoRestored: 'Auto sorting restored',
         note: 'Only display is affected; plugins are not uninstalled. Newly installed plugins appear here automatically.',
         empty: 'No sidebar entries detected yet.',
         posLabel: 'Position',
@@ -117,13 +129,12 @@ window.__ModuleLoader__.load({
     let hidden = {}
     let order = []
     let mode = 'manual' // 'manual' | 'auto'
+    let autoOverride = []     // persisted custom order used inside auto mode
+    let previewAutoOrder = null // unsaved draft order in auto mode
     let applyFn = null // set by apply(); applies hidden/order to the DOM
 
-    // Effective order for the current mode. In auto mode we sort the visible
-    // entries by display-name length (stable), WITHOUT touching the saved manual
-    // order, so switching back restores the user's drag order exactly.
-    function effectiveOrder() {
-      if (mode !== 'auto') return order
+    // Pure auto order: by display-name length (stable), without touching saved order.
+    function autoOrderByNameLength() {
       const list = entries || []
       const ranked = list.slice().map(function (e, i) {
         return { id: e.id, i: i, name: resolveLabel(e.label, e.id) }
@@ -134,6 +145,20 @@ window.__ModuleLoader__.load({
         return la === lb ? a.i - b.i : la - lb
       })
       return ranked.map(function (r) { return r.id })
+    }
+
+    // Effective order for the current mode. In auto mode an optional saved
+    // autoOverride (or an unsaved preview) takes precedence over name length;
+    // the saved manual order is never mutated by auto-mode dragging.
+    function effectiveOrder() {
+      if (mode !== 'auto') return order
+      const base = autoOrderByNameLength()
+      const chosen = previewAutoOrder || autoOverride
+      if (!chosen || !chosen.length) return base
+      const known = new Set(entries.map(e => e.id))
+      const result = chosen.filter(id => known.has(id))
+      for (const id of base) if (!result.includes(id)) result.push(id)
+      return result
     }
 
     function readEntriesFromSlots(ctx) {
@@ -273,6 +298,7 @@ window.__ModuleLoader__.load({
         eye: h('path', { d: 'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z', strokeLinejoin: 'round' }),
         reset: h('path', { d: 'M4 4v6h6M4.5 10a8 8 0 1 1 1.8 6', strokeLinecap: 'round', strokeLinejoin: 'round' }),
         list: h('path', { d: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', strokeLinecap: 'round' }),
+        save: h('path', { d: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6', strokeLinecap: 'round', strokeLinejoin: 'round' }),
       }
       return h('svg', {
         width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
@@ -322,21 +348,35 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function EntryToggleSection({ t, getEntries, getHidden, getOrder, getMode, onToggle, onReset, onReorder, onResetOrder, onModeChange, refreshTick }) {
+    function EntryToggleSection({ t, getEntries, getHidden, getOrder, getMode, getAutoDisplayOrder, getHasAutoOverride, onToggle, onReset, onReorder, onResetOrder, onModeChange, onAutoPreview, onSaveAutoOrder, onResetAutoOverride, refreshTick }) {
       const [, setTick] = useState(0)
       // While dragging a slider, track its value locally so the blue fill
       // follows the pointer in real time. Commit the reorder only on release.
       const [dragging, setDraggingState] = useState(null)
       const draggingRef = useRef(null)
       const setDragging = function (v) { draggingRef.current = v; setDraggingState(v) }
-      const latest = useRef({ onToggle, onReset, onReorder, onResetOrder, onModeChange, getEntries, getHidden, getOrder, getMode })
-      latest.current = { onToggle, onReset, onReorder, onResetOrder, onModeChange, getEntries, getHidden, getOrder, getMode }
+      const [autoUnlocked, setAutoUnlocked] = useState(false)
+      const [statusText, setStatusText] = useState('')
+      const longPressTimer = useRef(null)
+      const cancelLongPress = useCallback(function () {
+        if (longPressTimer.current !== null) { clearTimeout(longPressTimer.current); longPressTimer.current = null }
+      }, [])
+      const latest = useRef({ onToggle, onReset, onReorder, onResetOrder, onModeChange, onAutoPreview, onSaveAutoOrder, onResetAutoOverride, getEntries, getHidden, getOrder, getMode, getAutoDisplayOrder, getHasAutoOverride })
+      latest.current = { onToggle, onReset, onReorder, onResetOrder, onModeChange, onAutoPreview, onSaveAutoOrder, onResetAutoOverride, getEntries, getHidden, getOrder, getMode, getAutoDisplayOrder, getHasAutoOverride }
+      const modeNow = (latest.current.getMode && latest.current.getMode()) || 'manual'
+
+      useEffect(function () {
+        cancelLongPress()
+        setAutoUnlocked(false)
+        setStatusText('')
+      }, [modeNow, cancelLongPress])
 
       // Poll lightly so newly discovered entries show up in the panel too.
       useEffect(function () {
         const id = setInterval(function () { setTick(x => x + 1) }, 2000)
         return function () { clearInterval(id) }
       }, [])
+      useEffect(function () { return function () { cancelLongPress() } }, [cancelLongPress])
 
       const toggle = useCallback(function (id) {
         latest.current.onToggle(id)
@@ -349,28 +389,44 @@ window.__ModuleLoader__.load({
       const reset = useCallback(function () { latest.current.onReset(); setTick(x => x + 1) }, [])
       const resetOrder = useCallback(function () { latest.current.onResetOrder(); setTick(x => x + 1) }, [])
       const changeMode = useCallback(function (v) { latest.current.onModeChange(v); setTick(x => x + 1) }, [])
+      const saveAuto = useCallback(function () {
+        latest.current.onSaveAutoOrder()
+        setAutoUnlocked(false)
+        setStatusText(t('saved'))
+        setTick(x => x + 1)
+      }, [t])
+      const resetAuto = useCallback(function () {
+        latest.current.onResetAutoOverride()
+        setAutoUnlocked(false)
+        setStatusText(t('autoRestored'))
+        setTick(x => x + 1)
+      }, [t])
+      const startLongPress = useCallback(function () {
+        if (modeNow !== 'auto' || autoUnlocked) return
+        cancelLongPress()
+        longPressTimer.current = setTimeout(function () {
+          longPressTimer.current = null
+          setAutoUnlocked(true)
+          setStatusText('')
+          setTick(x => x + 1)
+        }, LONG_PRESS_MS)
+      }, [modeNow, autoUnlocked, cancelLongPress])
 
       // Read the LIVE state on every render (getters, not snapshots), so slider
       // drags and toggles reflect immediately instead of being pulled back by a
       // stale prop snapshot.
       const hiddenNow = (latest.current.getHidden && latest.current.getHidden()) || {}
       const orderNow = (latest.current.getOrder && latest.current.getOrder()) || []
-      const modeNow = (latest.current.getMode && latest.current.getMode()) || 'manual'
       const discovered = (latest.current.getEntries && latest.current.getEntries()) || []
       // Keep the list in a FIXED discovery order (slot order). The slider's
       // number shows each entry's saved position; dragging changes that number
       // without making the names jump around (matches the original v1 feel).
       const list = discovered.slice()
-      // The slider's shown position must match what the DOM actually uses. In
-      // auto mode that is name-length order, not the saved manual order.
+      // The slider's shown position must match what the DOM actually uses.
       const displayOrder = modeNow === 'auto'
-        ? list.slice().map(function (e, i) { return { id: e.id, i: i, name: resolveLabel(e.label, e.id) } })
-            .sort(function (a, b) {
-              const la = Array.from(a.name || '').length
-              const lb = Array.from(b.name || '').length
-              return la === lb ? a.i - b.i : la - lb
-            }).map(function (r) { return r.id })
+        ? ((latest.current.getAutoDisplayOrder && latest.current.getAutoDisplayOrder()) || [])
         : orderNow
+      const hasAutoOverride = Boolean(latest.current.getHasAutoOverride && latest.current.getHasAutoOverride())
       return h('div', { style: { padding: '8px 4px', color: LABEL } },
         // Header card
         h('div', { style: cardStyle({ padding: '14px 16px', marginBottom: 14 }) },
@@ -402,7 +458,10 @@ window.__ModuleLoader__.load({
               h(Icon, { name: 'sort', size: 15 }), t('modeAuto')),
           ),
           modeNow === 'auto'
-            ? h('p', { style: { margin: '10px 0 0', opacity: 0.7, fontSize: 12, lineHeight: 1.55 } }, t('autoHint'))
+            ? h('p', { style: { margin: '10px 0 0', opacity: autoUnlocked ? 0.95 : 0.7, color: autoUnlocked ? BRAND : LABEL, fontSize: 12, lineHeight: 1.55 } }, autoUnlocked ? t('autoUnlocked') : t('autoHint'))
+            : null,
+          (statusText && modeNow === 'auto')
+            ? h('p', { style: { margin: '6px 0 0', color: BRAND, fontSize: 12, fontWeight: 500 } }, statusText)
             : null,
         ),
         list.length === 0
@@ -440,20 +499,57 @@ window.__ModuleLoader__.load({
                 h('input', {
                   type: 'range', min: 1, max: Math.max(list.length, 1), step: 1,
                   value: (dragging && dragging.id === e.id) ? dragging.value : pos,
-                  disabled: modeNow === 'auto',
-                  onChange: function (ev) { if (modeNow !== 'auto') setDragging({ id: e.id, value: Number(ev.target.value) }) },
-                  onPointerUp: function (ev) {
-                    if (modeNow === 'auto') return
+                  onChange: function (ev) {
+                    if (modeNow === 'auto' && !autoUnlocked) return
+                    setDragging({ id: e.id, value: Number(ev.target.value) })
+                  },
+                  onPointerDown: function () { cancelLongPress(); startLongPress() },
+                  onPointerCancel: cancelLongPress,
+                  onPointerLeave: cancelLongPress,
+                  onContextMenu: function (ev) { ev.preventDefault() },
+                  onPointerUp: function () {
+                    cancelLongPress()
                     const d = draggingRef.current
+                    if (modeNow === 'auto') {
+                      if (!autoUnlocked) return
+                      if (d && d.id === e.id) {
+                        const next = displayOrder.slice()
+                        const from = next.indexOf(e.id)
+                        const to = Math.max(0, Math.min(next.length - 1, d.value - 1))
+                        if (from >= 0 && from !== to) {
+                          next.splice(from, 1); next.splice(to, 0, e.id)
+                          latest.current.onAutoPreview(next)
+                        }
+                      }
+                      setDragging(null)
+                      setStatusText('')
+                      setTick(x => x + 1)
+                      return
+                    }
                     if (d && d.id === e.id) { reorder(e.id, d.value - 1); setDragging(null) }
                   },
-                  onKeyUp: function (ev) {
-                    if (modeNow === 'auto') return
+                  onKeyUp: function () {
+                    cancelLongPress()
                     const d = draggingRef.current
+                    if (modeNow === 'auto') {
+                      if (!autoUnlocked) return
+                      if (d && d.id === e.id) {
+                        const next = displayOrder.slice()
+                        const from = next.indexOf(e.id)
+                        const to = Math.max(0, Math.min(next.length - 1, d.value - 1))
+                        if (from >= 0 && from !== to) {
+                          next.splice(from, 1); next.splice(to, 0, e.id)
+                          latest.current.onAutoPreview(next)
+                        }
+                      }
+                      setDragging(null)
+                      setTick(x => x + 1)
+                      return
+                    }
                     if (d && d.id === e.id) { reorder(e.id, d.value - 1); setDragging(null) }
                   },
-                  onBlur: function () { const d = draggingRef.current; if (d && d.id === e.id) setDragging(null) },
-                  style: { flex: 1, minWidth: 60, cursor: modeNow === 'auto' ? 'not-allowed' : 'pointer', opacity: modeNow === 'auto' ? 0.45 : 1, accentColor: BRAND },
+                  onBlur: function () { cancelLongPress(); const d = draggingRef.current; if (d && d.id === e.id) setDragging(null) },
+                  style: { flex: 1, minWidth: 60, cursor: (modeNow === 'auto' && !autoUnlocked) ? 'grab' : 'pointer', opacity: (modeNow === 'auto' && !autoUnlocked) ? 0.75 : 1, accentColor: BRAND },
                   'aria-label': '排序 ' + name,
                 }),
                 h(Toggle, { on: on, label: name, onClick: function () { toggle(e.id) } })
@@ -462,10 +558,20 @@ window.__ModuleLoader__.load({
           ),
         h('div', { style: cardStyle({ padding: '12px 14px', marginTop: 14 }) },
           h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+            modeNow === 'auto'
+              ? h('button', { type: 'button', onClick: saveAuto, disabled: !autoUnlocked, style: Object.assign(pillBtn(true), { opacity: autoUnlocked ? 1 : 0.45, cursor: autoUnlocked ? 'pointer' : 'not-allowed' }) },
+                  h(Icon, { name: 'save', size: 15 }), t('saveOrder'))
+              : null,
+            modeNow === 'auto' && hasAutoOverride
+              ? h('button', { type: 'button', onClick: resetAuto, style: pillBtn(false) },
+                  h(Icon, { name: 'reset', size: 15 }), t('resetAuto'))
+              : null,
             h('button', { type: 'button', onClick: reset, style: pillBtn(false) },
               h(Icon, { name: 'eye', size: 15 }), t('reset')),
-            h('button', { type: 'button', onClick: resetOrder, disabled: modeNow === 'auto', style: Object.assign(pillBtn(false), { opacity: modeNow === 'auto' ? 0.45 : 1, cursor: modeNow === 'auto' ? 'not-allowed' : 'pointer' }) },
-              h(Icon, { name: 'reset', size: 15 }), t('resetOrder')),
+            modeNow === 'manual'
+              ? h('button', { type: 'button', onClick: resetOrder, style: pillBtn(false) },
+                  h(Icon, { name: 'reset', size: 15 }), t('resetOrder'))
+              : null,
           ),
           h('p', { style: { margin: '10px 0 0', opacity: 0.6, fontSize: 12, lineHeight: 1.55 } }, t('note'))
         )
@@ -480,6 +586,9 @@ window.__ModuleLoader__.load({
         hidden = readJSON(HIDDEN_KEY, {})
         order = readJSON(ORDER_KEY, [])
         mode = readMode()
+        const savedOverride = readJSON(AUTO_OVERRIDE_KEY, [])
+        autoOverride = Array.isArray(savedOverride) ? savedOverride : []
+        previewAutoOrder = null
         applyFn = applyStyle
 
         const refresh = function () {
@@ -570,6 +679,25 @@ window.__ModuleLoader__.load({
         }
         const onReset = function () { hidden = {}; writeJSON(HIDDEN_KEY, hidden); applyStyle(hidden, order, entries) }
         const onResetOrder = function () { order = entries.map(e => e.id); writeJSON(ORDER_KEY, order); applyStyle(hidden, order, entries) }
+        const onAutoPreview = function (ids) {
+          if (mode !== 'auto' || !Array.isArray(ids)) return
+          previewAutoOrder = ids.slice()
+          applyStyle(hidden, order, entries)
+        }
+        const onSaveAutoOrder = function () {
+          if (mode !== 'auto') return
+          const chosen = previewAutoOrder || effectiveOrder()
+          autoOverride = chosen.slice()
+          previewAutoOrder = null
+          writeJSON(AUTO_OVERRIDE_KEY, autoOverride)
+          applyStyle(hidden, order, entries)
+        }
+        const onResetAutoOverride = function () {
+          autoOverride = []
+          previewAutoOrder = null
+          writeJSON(AUTO_OVERRIDE_KEY, [])
+          applyStyle(hidden, order, entries)
+        }
 
         let settingsSection = null
         ctx.slots.inject('settings.section', () => {
@@ -586,11 +714,17 @@ window.__ModuleLoader__.load({
                 getHidden: function () { return hidden },
                 getOrder: function () { return order },
                 getMode: function () { return mode },
+                getAutoDisplayOrder: function () { return mode === 'auto' ? effectiveOrder() : order },
+                getHasAutoOverride: function () { return Boolean(previewAutoOrder || (autoOverride && autoOverride.length)) },
                 onToggle: onToggle,
                 onReset: onReset,
                 onReorder: onReorder,
                 onResetOrder: onResetOrder,
+                onAutoPreview: onAutoPreview,
+                onSaveAutoOrder: onSaveAutoOrder,
+                onResetAutoOverride: onResetAutoOverride,
                 onModeChange: function (v) {
+                  previewAutoOrder = null
                   mode = v
                   writeMode(v)
                   applyStyle(hidden, order, entries)
@@ -611,10 +745,15 @@ window.__ModuleLoader__.load({
               getHidden: props.getHidden,
               getOrder: props.getOrder,
               getMode: props.getMode,
+              getAutoDisplayOrder: props.getAutoDisplayOrder,
+              getHasAutoOverride: props.getHasAutoOverride,
               onToggle: props.onToggle,
               onReset: props.onReset,
               onReorder: props.onReorder,
               onResetOrder: props.onResetOrder,
+              onAutoPreview: props.onAutoPreview,
+              onSaveAutoOrder: props.onSaveAutoOrder,
+              onResetAutoOverride: props.onResetAutoOverride,
               onModeChange: props.onModeChange,
               refreshTick: state,
             })

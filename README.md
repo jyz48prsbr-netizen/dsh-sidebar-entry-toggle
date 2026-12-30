@@ -13,10 +13,13 @@ A DeepSeek Harness plugin that adds a Settings section to show/hide and reorder 
 
 - 自动读取 DSH 的 `sidebar.panellist` slot 注册表，**列出所有**侧栏入口。
 - **新安装的插件（如 IM机器人）自动出现在列表中，无需手动加白名单。**
-- 独立开关控制显示/隐藏；两种排序模式：**手动**（拖动数字，越小越靠上）与**自动**（按名称字数从少到多排列）。刷新后仍生效。
+ - 独立开关控制显示/隐藏；两种排序模式：**手动**（拖动数字，越小越靠上）与**自动**（按名称字数从少到多排列）。自动模式下长按任意滑块 0.5 秒可解锁自由拖动，点「保存排序」持久化自定义顺序，点「恢复自动」回到纯字数排序。刷新后仍生效。
 - 用稳定的 slot **id** 作 key，语言切换不会让已保存的选择失效。
 
 ## Update notes / 更新说明
+
+ - **v1.5.0**: auto mode now supports 0.5s long-press to unlock free slider dragging with live preview, a Save order button to persist a custom order inside auto mode, and a Restore auto button to clear it. Saved manual order is untouched.
+ - **v1.5.0**：自动排序新增长按 0.5 秒解锁滑块自由拖动、草稿实时预览、「保存排序」持久化自定义顺序与「恢复自动」按钮；手动模式的已保存顺序不受影响。
 
 - **v1.4.0**: redesigned the settings panel with a card-based layout — status chips, inline SVG icons, highlighted switches and a clearer two-column view. Visual only; no change to sorting, visibility, persistence or user data.
 - **v1.3.0**: added a sort-mode switch — manual (drag) and auto (by name length, shorter first). Auto mode does not overwrite the saved manual order; switching back restores it. The mode persists across reloads.
