@@ -286,7 +286,7 @@ window.__ModuleLoader__.load({
     }
 
     // ---- Presentational helpers (UI only; no state/ordering logic) ----------
-    const BRAND = 'var(--dsw-alias-brand-primary, #6c5ce7)'
+    const BRAND = 'var(--dsw-alias-brand-primary, #3370ff)'
     const BORDER = 'var(--dsw-alias-border-l2, rgba(128,128,128,.28))'
     const LABEL = 'var(--dsw-alias-label-primary, inherit)'
 
@@ -310,7 +310,7 @@ window.__ModuleLoader__.load({
     function cardStyle(extra) {
       return Object.assign({
         borderRadius: 12, border: '1px solid ' + BORDER,
-        background: 'var(--dsw-alias-bg-l2, rgba(128,128,128,.05))',
+        background: 'var(--dsw-alias-bg-layer-1, transparent)',
       }, extra || {})
     }
 
@@ -321,7 +321,7 @@ window.__ModuleLoader__.load({
         border: '1px solid ' + (active ? BRAND : BORDER),
         background: active ? BRAND : 'transparent',
         color: active ? '#fff' : LABEL,
-        boxShadow: active ? '0 2px 8px rgba(108,92,231,.28)' : 'none',
+        boxShadow: active ? '0 1px 3px rgba(0,0,0,.16)' : 'none',
         transition: 'all .15s',
       }
     }
@@ -435,7 +435,7 @@ window.__ModuleLoader__.load({
               style: {
                 width: 34, height: 34, borderRadius: 10, display: 'inline-flex',
                 alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                background: 'linear-gradient(135deg, ' + BRAND + ', rgba(108,92,231,.55))', color: '#fff',
+                background: BRAND, color: '#fff',
               },
             }, h(Icon, { name: 'list', size: 19 })),
             h('div', { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
@@ -486,7 +486,7 @@ window.__ModuleLoader__.load({
                     width: 28, height: 28, borderRadius: 8, flexShrink: 0,
                     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                     fontSize: 13, fontWeight: 600,
-                    background: on ? 'rgba(108,92,231,.14)' : 'rgba(128,128,128,.14)',
+                    background: on ? 'var(--dsw-alias-bg-layer-2, rgba(128,128,128,.14))' : 'rgba(128,128,128,.14)',
                     color: on ? BRAND : LABEL,
                   },
                   title: t('posLabel'),
